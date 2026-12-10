@@ -1,7 +1,10 @@
+
 #pragma once
 
 #include <string>
 #include <vector>
+
+using namespace std;
 
 class Canh
 {
@@ -10,9 +13,10 @@ private:
     double m;
     int ten;
     double phat;
+
 public:
-    Canh (int den = 0, double m = 0, int ten = 0, double phat = 1.0);
-    
+    Canh(int den = 0, double m = 0, int ten = 0, double phat = 1.0);
+
     int getDen() const;
     double getM() const;
     int getTen() const;
@@ -26,15 +30,16 @@ class DoThi
 private:
     vector<double> nx, ny;
     vector<vector<Canh>> ke, nguoc;
-    vector<string> tenDuong; 
+    vector<string> tenDuong;
     vector<char> dungDuoc;
     vector<int> nutDiem;
-    bool dungDuong;
+    bool coDuong;
 
     void ThemCanh(int u, int v, double m, int ten);
     vector<char> DuyetTu(const vector<vector<Canh>>& dsKe, int s) const;
     int DinhGanNhat(double x, double y, bool chiDungDuoc) const;
     void TimMangChinh();
+
 public:
     DoThi();
 
@@ -42,6 +47,7 @@ public:
     double DoDai(int u, int v) const;
     bool DocDuongPho(const char* tenFile);
     bool coDuong() const;
+
     int getNutDiem(int i) const;
 
     const vector<double>& getNx() const;
