@@ -24,11 +24,11 @@ public:
 class DoThi
 {
 private:
-    vecto<double> nx, ny;
-    vecto<vecto<Canh> ke, nguoc;
-    vecto<string> tenDuong; 
-    vecto<char> dungDuoc;
-    vecto<int> nutDiem;
+    vector<double> nx, ny;
+    vector<vecto<Canh> ke, nguoc;
+    vector<string> tenDuong; 
+    vector<char> dungDuoc;
+    vector<int> nutDiem;
     bool dungDuong;
 
     void ThemCanh(int u, int v, double m, int ten);
@@ -44,11 +44,11 @@ public:
     bool coDuong() const;
     int getNutDiem(int i) const;
 
-    const vecto<double>& getNx() const;
-    const vecto<double>& getNy() const;
+    const vector<double>& getNx() const;
+    const vector<double>& getNy() const;
 
-    const vecto<vecto<Canh>>& getKe() const;
-    const vecto<vecto<Canh>>& getNguoc() const;
+    const vector<vector<Canh>>& getKe() const;
+    const vector<vector<Canh>>& getNguoc() const;
 
     const vector<string>& getTenDuong() const;
     const vector<char>& getDungDuoc() const;
