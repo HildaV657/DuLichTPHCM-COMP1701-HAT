@@ -2,8 +2,18 @@
 #pragma once
 #include <string>
 #include <vector>
-using std::wstring;
-using std::vector;
+#include "DoThi.h"
+using namespace std;
 
-wstring ChiDan(const vector<int>& p, int& soDoan);   // liệt kê các đoạn đường; soDoan = số đoạn (đổi đường = soDoan - 1)
-double ChimBay(int a, int b);                         // khoảng cách đường thẳng giữa 2 địa điểm (cách làm của bản cũ)
+class KetQua
+{
+private:
+    const DoThi& doThi;
+    int TenCanh(int u, int v) const;
+
+public:
+    KetQua(const DoThi& doThi);
+
+    wstring ChiDan(const vector<int>& p, int& soDoan) const;  // soDoan = số đoạn (đổi đường = soDoan - 1)
+    double ChimBay(int a, int b) const;                       // khoảng cách đường thẳng giữa 2 địa điểm
+};

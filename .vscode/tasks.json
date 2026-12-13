@@ -1,0 +1,27 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "type": "cppbuild",
+            "label": "build",
+            "command": "C:\\msys64\\ucrt64\\bin\\g++.exe",
+            "args": [
+                "-std=c++17", "-g", "-O2",
+                "${workspaceFolder}\\main.cpp",
+                "${workspaceFolder}\\GiaoDien.cpp",
+                "${workspaceFolder}\\LoTrinh.cpp",
+                "${workspaceFolder}\\KetQua.cpp",
+                "${workspaceFolder}\\Dijkstra.cpp",
+                "${workspaceFolder}\\DoThi.cpp",
+                "${workspaceFolder}\\TienIch.cpp",
+                "${workspaceFolder}\\DuLieu.cpp",
+                "-o", "${workspaceFolder}\\DuLich.exe",
+                "-mwindows", "-static",
+                "-lgdi32"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": ["$gcc"],
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}

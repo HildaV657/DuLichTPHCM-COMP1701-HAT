@@ -1,4 +1,3 @@
-
 #include "DoThi.h"
 
 #include <cmath>
@@ -49,7 +48,7 @@ void Canh::setPhat(double phat)
 
 DoThi::DoThi()
 {
-    coDuong = false;
+    daCoDuong = false;
 }
 
 void DoThi::ToaDoAnh(double vido, double kinhdo, double& x, double& y) const
@@ -173,7 +172,7 @@ void DoThi::TimMangChinh()
 
     for (int i = 0; i < N; i++)
     {
-        int s = DinhGanNhat(X[i], Y[i], false);
+        int s = DinhGanNhat(DIADIEM[i].getX(), DIADIEM[i].getY(), false);
 
         if (s == -1)
         {
@@ -206,15 +205,149 @@ void DoThi::TimMangChinh()
 
     for (int i = 0; i < N; i++)
     {
-        nutDiem[i] = DinhGanNhat(X[i], Y[i], true);
+        nutDiem[i] = DinhGanNhat(DIADIEM[i].getX(), DIADIEM[i].getY(), true);
     }
 
-    coDuong = (lonNhat > 0);
+    daCoDuong = (lonNhat > 0);
+}
+
+// Đọc file .osm: <node> là đỉnh, <way> là con đường (dãy các đỉnh)
+bool DoThi::DocDuongPho(const char* tenFile)
+{
+    ifstream f(tenFile);
+    if (!f)
+    {
+        return false;
+    }
+
+    nx.clear();
+    ny.clear();
+    ke.clear();
+    nguoc.clear();
+    tenDuong.clear();
+    daCoDuong = false;
+
+    unordered_map<string, int> chiSoNut;   // id trong file -> số thứ tự đỉnh
+    map<string, int> chiSoTen;             // tên đường -> chỉ số trong tenDuong
+    vector<int> nutCuaDuong;
+    string dong, ten, motChieu, vongXuyen;
+    bool trongDuong = false;
+
+    while (getline(f, dong))
+    {
+        if (dong.find("<node ") != string::npos)
+        {
+            string id = TienIch::DocThuocTinh(dong, "id");
+            string vido = TienIch::DocThuocTinh(dong, "lat");
+            string kinhdo = TienIch::DocThuocTinh(dong, "lon");
+            if (id.empty() || vido.empty() || kinhdo.empty())
+            {
+                continue;
+            }
+
+            double x, y;
+            ToaDoAnh(atof(vido.c_str()), atof(kinhdo.c_str()), x, y);
+            chiSoNut[id] = (int)nx.size();
+            nx.push_back(x);
+            ny.push_back(y);
+            ke.push_back(vector<Canh>());
+            nguoc.push_back(vector<Canh>());
+        }
+        else if (dong.find("<way ") != string::npos)
+        {
+            trongDuong = true;
+            nutCuaDuong.clear();
+            ten.clear();
+            motChieu.clear();
+            vongXuyen.clear();
+        }
+        else if (trongDuong && dong.find("<nd ") != string::npos)
+        {
+            auto it = chiSoNut.find(TienIch::DocThuocTinh(dong, "ref"));
+            if (it != chiSoNut.end())
+            {
+                nutCuaDuong.push_back(it->second);
+            }
+        }
+        else if (trongDuong && dong.find("<tag ") != string::npos)
+        {
+            string k = TienIch::DocThuocTinh(dong, "k");
+            string v = TienIch::DocThuocTinh(dong, "v");
+            if (k == "name") ten = v;
+            if (k == "oneway") motChieu = v;
+            if (k == "junction") vongXuyen = v;
+        }
+        else if (trongDuong && dong.find("</way>") != string::npos)
+        {
+            trongDuong = false;
+            if (ten.empty())
+            {
+                ten = "Đường không tên";
+            }
+
+            if (!chiSoTen.count(ten))
+            {
+                chiSoTen[ten] = (int)tenDuong.size();
+                tenDuong.push_back(ten);
+            }
+            int maTen = chiSoTen[ten];
+
+            // oneway=-1: chỉ đi ngược chiều vẽ; vòng xuyến mặc định là một chiều
+            bool nguocChieu = (motChieu == "-1");
+            bool chiXuoi = (motChieu == "yes" || motChieu == "1" ||
+                            (vongXuyen == "roundabout" && motChieu != "no"));
+
+            for (size_t i = 0; i + 1 < nutCuaDuong.size(); i++)
+            {
+                int u = nutCuaDuong[i];
+                int v = nutCuaDuong[i + 1];
+                double m = DoDai(u, v);
+
+                if (!nguocChieu) ThemCanh(u, v, m, maTen);
+                if (!chiXuoi) ThemCanh(v, u, m, maTen);
+            }
+        }
+    }
+
+    TimMangChinh();
+    return daCoDuong;
 }
 
 bool DoThi::coDuong() const
 {
-    return coDuong;
+    return daCoDuong;
+}
+
+void DoThi::XoaPhat()
+{
+    for (auto& ds : ke)
+    {
+        for (Canh& e : ds)
+        {
+            e.setPhat(1.0);
+        }
+    }
+}
+
+void DoThi::PhatCanh(int u, int v, double he)
+{
+    if (u < 0 || u >= (int)ke.size())
+    {
+        return;
+    }
+
+    for (Canh& e : ke[u])
+    {
+        if (e.getDen() == v)
+        {
+            e.setPhat(e.getPhat() * he);
+        }
+    }
+}
+
+int DoThi::getSoDinh() const
+{
+    return (int)nx.size();
 }
 
 int DoThi::getNutDiem(int i) const
@@ -223,36 +356,29 @@ int DoThi::getNutDiem(int i) const
     {
         return -1;
     }
-
     return nutDiem[i];
 }
 
-const vector<double>& DoThi::getNx() const
+double DoThi::getX(int u) const
 {
-    return nx;
+    return nx[u];
 }
 
-const vector<double>& DoThi::getNy() const
+double DoThi::getY(int u) const
 {
-    return ny;
+    return ny[u];
 }
 
-const vector<vector<Canh>>& DoThi::getKe() const
+const vector<Canh>& DoThi::getKe(int u) const
 {
-    return ke;
+    return ke[u];
 }
 
-const vector<vector<Canh>>& DoThi::getNguoc() const
+string DoThi::getTenDuong(int i) const
 {
-    return nguoc;
-}
-
-const vector<string>& DoThi::getTenDuong() const
-{
-    return tenDuong;
-}
-
-const vector<char>& DoThi::getDungDuoc() const
-{
-    return dungDuoc;
+    if (i < 0 || i >= (int)tenDuong.size())
+    {
+        return "";
+    }
+    return tenDuong[i];
 }

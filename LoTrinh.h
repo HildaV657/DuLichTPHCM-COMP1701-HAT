@@ -3,14 +3,42 @@
 #include <string>
 #include <vector>
 #include "Dijkstra.h"
+#include "DoThi.h"
 #include "DuLieu.h"
-using std::wstring;
-using std::vector;
+#include "KetQua.h"
+using namespace std;
 
-extern bool chon[N];                     // điểm người dùng đã chọn
-extern int batDau;                       // điểm xuất phát
-extern vector<Duong> veDuong;            // các đường sẽ được vẽ (1 đường nếu nhiều điểm, tối đa 3 nếu 1 điểm đến)
+class LoTrinh
+{
+private:
+    DoThi& doThi;
+    Dijkstra dijkstra;
+    KetQua ketQua;
 
-wstring SoSanhCacDuong(int a, int b);                // 1 điểm đến: liệt kê và so sánh các đường
-wstring LoTrinhNhieuDiem(const vector<int>& dsChon); // nhiều điểm: thứ tự ngắn nhất + đường thực tế
-bool TimDuong(wstring& kq);                          // bấm nút TÌM ĐƯỜNG; false nếu có lỗi (kq là thông báo)
+    bool chon[N];               // điểm người dùng đã chọn
+    int batDau;                 // điểm xuất phát
+    vector<Duong> veDuong;      // các đường sẽ được vẽ
+
+    // dùng cho quay lui
+    double D[N][N];             // D[a][b] = đường ngắn nhất từ địa điểm a đến b (mét)
+    int soDiem;
+    int thuTu[N], totNhat[N];
+    bool daDi[N];
+    double mTotNhat;
+
+    void Thu(int k, int u, double m);
+    wstring SoSanhCacDuong(int a, int b);
+    wstring NhieuDiem(const vector<int>& dsChon);
+
+public:
+    LoTrinh(DoThi& doThi);
+
+    bool TimDuong(wstring& kq);          // false nếu có lỗi (kq là thông báo)
+    void DoiChon(int i);                 // chọn / bỏ chọn điểm i
+    void setBatDau(int i);
+    void XoaChon();
+
+    bool daChon(int i) const;
+    int getBatDau() const;
+    const vector<Duong>& getVeDuong() const;
+};

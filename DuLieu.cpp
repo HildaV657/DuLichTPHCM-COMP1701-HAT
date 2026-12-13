@@ -1,13 +1,27 @@
 ﻿#include "DuLieu.h"
+using namespace std;
 
-const wchar_t* TEN[N] = {
-    L"Chợ Bến Thành", L"Dinh Độc Lập", L"Nhà thờ Đức Bà", L"Bưu điện Thành phố",
-    L"Bảo tàng Chứng tích Chiến tranh", L"Nhà hát Thành phố", L"Phố đi bộ Nguyễn Huệ",
-    L"Tháp Bitexco", L"Thảo Cầm Viên", L"Chùa Ngọc Hoàng", L"Nhà thờ Tân Định",
-    L"Hồ Con Rùa", L"Công viên Tao Đàn", L"Bến Nhà Rồng"
+DiaDiem::DiaDiem(const wchar_t* ten, char loai, int x, int y)
+    : ten(ten), loai(loai), x(x), y(y) {}
+
+const wchar_t* DiaDiem::getTen() const { return ten; }
+char DiaDiem::getLoai() const { return loai; }
+int DiaDiem::getX() const { return x; }
+int DiaDiem::getY() const { return y; }
+
+const DiaDiem DIADIEM[N] = {
+    {L"Chợ Bến Thành", 'T', 357, 533},
+    {L"Dinh Độc Lập", 'T', 294, 426},
+    {L"Nhà thờ Đức Bà", 'N', 380, 359},
+    {L"Bưu điện Thành phố", 'T', 403, 357},
+    {L"Bảo tàng Chứng tích Chiến tranh", 'B', 219, 367},
+    {L"Nhà hát Thành phố", 'B', 478, 433},
+    {L"Phố đi bộ Nguyễn Huệ", 'T', 487, 497},
+    {L"Tháp Bitexco", 'T', 506, 554},
+    {L"Thảo Cầm Viên", 'C', 524, 174},
+    {L"Chùa Ngọc Hoàng", 'N', 361, 70},
+    {L"Nhà thờ Tân Định", 'N', 187, 153},
+    {L"Hồ Con Rùa", 'C', 308, 293},
+    {L"Công viên Tao Đàn", 'C', 229, 485},
+    {L"Bến Nhà Rồng", 'B', 562, 635}
 };
-// loại: 'N' = nhà thờ/chùa, 'B' = bảo tàng/nhà hát, 'C' = công viên, 'T' = tòa nhà
-const char LOAI[N] = {'T','T','N','T','B','B','T','T','C','N','N','C','C','B'};
-// tọa độ (x, y) của từng địa điểm trên ảnh bản đồ
-const int X[N] = {357,294,380,403,219,478,487,506,524,361,187,308,229,562};
-const int Y[N] = {533,426,359,357,367,433,497,554,174, 70,153,293,485,635};

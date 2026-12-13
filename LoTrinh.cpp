@@ -1,23 +1,36 @@
 ﻿#include "LoTrinh.h"
 #include <algorithm>
-#include <cmath>
-#include "DoThi.h"
-#include "KetQua.h"
 #include "TienIch.h"
+using namespace std;
 
-bool chon[N];
-int batDau = 0;
-vector<Duong> veDuong;
+LoTrinh::LoTrinh(DoThi& doThi)
+    : doThi(doThi), dijkstra(doThi), ketQua(doThi),
+      chon(), batDau(0), D(), soDiem(0), thuTu(), totNhat(), daDi(), mTotNhat(VOCUC) {}
 
-// ---- nhiều điểm: thử mọi thứ tự tham quan (quay lui) như bản cũ ----
-double D[N][N];                          // D[a][b] = độ dài đường thực tế ngắn nhất từ địa điểm a đến b (mét)
-int soDiem;                              // số điểm cần tham quan
-int thuTu[N], totNhat[N];
-bool daDi[N];
-double mTotNhat;
+void LoTrinh::DoiChon(int i) {
+    if (i < 0 || i >= N) return;
+    chon[i] = !chon[i];
+    veDuong.clear();
+}
 
-void Thu(int k, int u, double m) {
-    if (m >= mTotNhat) return;                       // đã dài hơn phương án tốt nhất -> bỏ
+void LoTrinh::setBatDau(int i) {
+    if (i < 0 || i >= N) return;
+    batDau = i;
+    veDuong.clear();
+}
+
+void LoTrinh::XoaChon() {
+    for (int i = 0; i < N; i++) chon[i] = false;
+    veDuong.clear();
+}
+
+bool LoTrinh::daChon(int i) const { return chon[i]; }
+int LoTrinh::getBatDau() const { return batDau; }
+const vector<Duong>& LoTrinh::getVeDuong() const { return veDuong; }
+
+// Thử mọi thứ tự tham quan (quay lui)
+void LoTrinh::Thu(int k, int u, double m) {
+    if (m >= mTotNhat) return;                       // đã dài hơn phương án tốt nhất
     if (k == soDiem) {
         double tong = m + D[u][batDau];              // cộng đường quay về
         if (tong < mTotNhat) {
@@ -35,80 +48,83 @@ void Thu(int k, int u, double m) {
         }
 }
 
-// 1 điểm đến: liệt kê và so sánh các đường đi thực tế
-wstring SoSanhCacDuong(int a, int b) {
-    veDuong = CacDuong(nutDiem[a], nutDiem[b]);
+// 1 điểm đến: liệt kê và so sánh các đường đi
+wstring LoTrinh::SoSanhCacDuong(int a, int b) {
+    veDuong = dijkstra.CacDuong(doThi.getNutDiem(a), doThi.getNutDiem(b));
     if (veDuong.empty()) return L"Không có đường đi giữa hai điểm này.";
     const wchar_t* mau[3] = {L"xanh dương", L"cam", L"tím"};
     int n = (int)veDuong.size();
-    double ngan = veDuong[0].m, cb = ChimBay(a, b);
+    double ngan = veDuong[0].getM(), cb = ketQua.ChimBay(a, b);
     int doi[3] = {0, 0, 0};
 
-    wstring s = L"TỪ " + wstring(TEN[a]) + L" ĐẾN " + TEN[b] + L"\r\n";
-    s += L"Tìm được " + std::to_wstring(n) + L" đường đi thực tế.\r\n";
-    s += L"(Đường chim bay như bản cũ: " + Met(cb) + L")\r\n";
-    wstring chiTiet;
+    wstring s = L"TỪ " + wstring(DIADIEM[a].getTen()) + L" ĐẾN " + DIADIEM[b].getTen() + L"\r\n";
+    s += L"Tìm được " + to_wstring(n) + L" đường đi thực tế.\r\n";
+    s += L"(Đường chim bay: " + TienIch::Met(cb) + L")\r\n";
     for (int k = 0; k < n; k++) {
         int soDoan;
-        wstring ds = ChiDan(veDuong[k].dinh, soDoan);
-        doi[k] = std::max(0, soDoan - 1);
-        chiTiet += L"\r\nĐƯỜNG " + std::to_wstring(k + 1) + L" (" + mau[k] + L")" + (k == 0 ? L" - NGẮN NHẤT" : L"") + L"\r\n";
-        chiTiet += L"  Dài " + Met(veDuong[k].m) + L", đổi đường " + std::to_wstring(doi[k]) + L" lần\r\n";
+        wstring ds = ketQua.ChiDan(veDuong[k].getDinh(), soDoan);
+        doi[k] = max(0, soDoan - 1);
+        s += L"\r\nĐƯỜNG " + to_wstring(k + 1) + L" (" + mau[k] + L")" + (k == 0 ? L" - NGẮN NHẤT" : L"") + L"\r\n";
+        s += L"  Dài " + TienIch::Met(veDuong[k].getM()) + L", đổi đường " + to_wstring(doi[k]) + L" lần\r\n";
         if (k > 0)
-            chiTiet += L"  Hơn đường 1: +" + Met(veDuong[k].m - ngan) + L" (+" + So((veDuong[k].m / ngan - 1) * 100) +
-                       L"%), trùng đường 1: " + So(TiLeTrung(veDuong[k], veDuong[0]) * 100) + L"%\r\n";
-        chiTiet += ds;
+            s += L"  Hơn đường 1: +" + TienIch::Met(veDuong[k].getM() - ngan) +
+                 L" (+" + TienIch::So((veDuong[k].getM() / ngan - 1) * 100) +
+                 L"%), trùng đường 1: " + TienIch::So(dijkstra.TiLeTrung(veDuong[k], veDuong[0]) * 100) + L"%\r\n";
+        s += ds;
     }
-    s += chiTiet;
 
-    int it = 0;                                      // đường ít đổi đường nhất (dễ đi nhất)
+    int it = 0;                                      // đường ít đổi đường nhất
     for (int k = 1; k < n; k++) if (doi[k] < doi[it]) it = k;
-    s += L"\r\nSO SÁNH\r\n  Ngắn nhất: đường 1 (" + Met(ngan) + L")\r\n";
-    s += L"  Ít đổi đường nhất: đường " + std::to_wstring(it + 1) + L" (" + std::to_wstring(doi[it]) + L" lần)\r\n";
-    s += L"  Đi thực tế dài hơn đường chim bay: " + So((ngan / cb - 1) * 100) + L"% (đường 1)\r\n";
+    s += L"\r\nSO SÁNH\r\n  Ngắn nhất: đường 1 (" + TienIch::Met(ngan) + L")\r\n";
+    s += L"  Ít đổi đường nhất: đường " + to_wstring(it + 1) + L" (" + to_wstring(doi[it]) + L" lần)\r\n";
+    s += L"  Đi thực tế dài hơn đường chim bay: " + TienIch::So((ngan / cb - 1) * 100) + L"% (đường 1)\r\n";
     return s;
 }
 
 // Nhiều điểm: tìm thứ tự ngắn nhất rồi đi theo đường thực tế
-wstring LoTrinhNhieuDiem(const vector<int>& dsChon) {
-    XoaPhat();
+wstring LoTrinh::NhieuDiem(const vector<int>& dsChon) {
+    doThi.XoaPhat();
     vector<int> tatCa = dsChon;
     tatCa.push_back(batDau);
     for (int a : tatCa)
-        for (int b : tatCa) D[a][b] = (a == b) ? 0 : Dijkstra(nutDiem[a], nutDiem[b]).m;
+        for (int b : tatCa)
+            D[a][b] = (a == b) ? 0 : dijkstra.TimDuong(doThi.getNutDiem(a), doThi.getNutDiem(b)).getM();
     soDiem = (int)dsChon.size();
     for (int i = 0; i < N; i++) daDi[i] = false;
     mTotNhat = VOCUC;
     Thu(0, batDau, 0);
     if (mTotNhat >= VOCUC) return L"Không tìm được lộ trình.";
 
-    vector<int> thu(1, batDau);                      // thứ tự: xuất phát -> các điểm -> quay về
+    vector<int> thu(1, batDau);                      // xuất phát -> các điểm -> quay về
     for (int i = 0; i < soDiem; i++) thu.push_back(totNhat[i]);
     thu.push_back(batDau);
 
     Duong tong;
-    double cb = 0;
     wstring chang;
     for (size_t i = 0; i + 1 < thu.size(); i++) {
-        Duong p = Dijkstra(nutDiem[thu[i]], nutDiem[thu[i + 1]]);
+        Duong p = dijkstra.TimDuong(doThi.getNutDiem(thu[i]), doThi.getNutDiem(thu[i + 1]));
         int soDoan;
-        chang += L"\r\nChặng " + std::to_wstring(i + 1) + L": " + TEN[thu[i]] + L" → " + TEN[thu[i + 1]] + L" (" + Met(p.m) + L")\r\n" + ChiDan(p.dinh, soDoan);
-        tong.dinh.insert(tong.dinh.end(), p.dinh.begin(), p.dinh.end());
-        cb += ChimBay(thu[i], thu[i + 1]);
+        chang += L"\r\nChặng " + to_wstring(i + 1) + L": " + DIADIEM[thu[i]].getTen() + L" → " +
+                 DIADIEM[thu[i + 1]].getTen() + L" (" + TienIch::Met(p.getM()) + L")\r\n" +
+                 ketQua.ChiDan(p.getDinh(), soDoan);
+        tong.Noi(p);
     }
-    tong.m = mTotNhat;
+    tong.setM(mTotNhat);
     veDuong.push_back(tong);
     wstring s = L"LỘ TRÌNH THAM QUAN (đường thực tế)\r\n";
-    s += L"Tổng quãng đường: " + Met(mTotNhat) + L"\r\n";
+    s += L"Tổng quãng đường: " + TienIch::Met(mTotNhat) + L"\r\n";
     return s + chang;
 }
 
-bool TimDuong(wstring& kq) {
+bool LoTrinh::TimDuong(wstring& kq) {
     veDuong.clear();
-    if (!coDuong) { kq = L"Chưa có dữ liệu đường phố.\r\nChạy taobando.bat (cần mạng) rồi mở lại chương trình."; return false; }
+    if (!doThi.coDuong()) {
+        kq = L"Chưa có dữ liệu đường phố.\r\nChạy taobando.bat (cần mạng) rồi mở lại chương trình.";
+        return false;
+    }
     vector<int> dsChon;
     for (int i = 0; i < N; i++) if (chon[i] && i != batDau) dsChon.push_back(i);
     if (dsChon.empty() || dsChon.size() > 9) { kq = L"Hãy chọn từ 1 đến 9 điểm."; return false; }
-    kq = dsChon.size() == 1 ? SoSanhCacDuong(batDau, dsChon[0]) : LoTrinhNhieuDiem(dsChon);
+    kq = dsChon.size() == 1 ? SoSanhCacDuong(batDau, dsChon[0]) : NhieuDiem(dsChon);
     return true;
 }

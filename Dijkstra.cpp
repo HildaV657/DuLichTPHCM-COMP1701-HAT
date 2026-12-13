@@ -1,22 +1,31 @@
 ﻿#include "Dijkstra.h"
 #include <algorithm>
+#include <functional>
 #include <queue>
 #include <set>
 #include <utility>
-#include "DoThi.h"
-#include "DuLieu.h"
+using namespace std;
 
-void XoaPhat() {
-    for (auto& ds : ke) for (Canh& e : ds) e.phat = 1;
-}
+Duong::Duong() : m(VOCUC) {}
+const vector<int>& Duong::getDinh() const { return dinh; }
+double Duong::getM() const { return m; }
+bool Duong::Rong() const { return dinh.empty(); }
+void Duong::setDinh(const vector<int>& dinh) { this->dinh = dinh; }
+void Duong::setM(double m) { this->m = m; }
+void Duong::Noi(const Duong& khac) { dinh.insert(dinh.end(), khac.dinh.begin(), khac.dinh.end()); }
 
-// Dijkstra từ s đến t. Dùng hàng đợi ưu tiên vì có hàng chục nghìn đỉnh (nhanh hơn tìm đỉnh bằng vòng for).
-// Cạnh có hệ số phạt > 1 bị coi là "dài hơn" -> thuật toán sẽ tránh nó.
-Duong Dijkstra(int s, int t) {
-    vector<double> d(nx.size(), VOCUC);
-    vector<int> truoc(nx.size(), -1);
-    typedef std::pair<double, int> P;
-    std::priority_queue<P, vector<P>, std::greater<P>> hang;
+Dijkstra::Dijkstra(DoThi& doThi) : doThi(doThi) {}
+
+// Dùng hàng đợi ưu tiên. Cạnh có hệ số phạt > 1 bị coi là "dài hơn" nên sẽ bị tránh.
+Duong Dijkstra::TimDuong(int s, int t) const {
+    Duong kq;
+    int n = doThi.getSoDinh();
+    if (s < 0 || t < 0 || s >= n || t >= n) return kq;   // đỉnh không hợp lệ
+
+    vector<double> d(n, VOCUC);
+    vector<int> truoc(n, -1);
+    typedef pair<double, int> P;
+    priority_queue<P, vector<P>, greater<P>> hang;
     d[s] = 0;
     hang.push({0, s});
     while (!hang.empty()) {
@@ -25,57 +34,64 @@ Duong Dijkstra(int s, int t) {
         int u = x.second;
         if (x.first > d[u]) continue;            // bản ghi cũ, bỏ qua
         if (u == t) break;
-        for (const Canh& e : ke[u]) {
-            double w = e.m * e.phat;
-            if (d[u] + w < d[e.den]) {
-                d[e.den] = d[u] + w;
-                truoc[e.den] = u;
-                hang.push({d[e.den], e.den});
+        for (const Canh& e : doThi.getKe(u)) {
+            int v = e.getDen();
+            double w = e.getM() * e.getPhat();
+            if (d[u] + w < d[v]) {
+                d[v] = d[u] + w;
+                truoc[v] = u;
+                hang.push({d[v], v});
             }
         }
     }
-    Duong kq;
     if (d[t] >= VOCUC) return kq;                // không có đường đi
-    for (int v = t; v != -1; v = truoc[v]) kq.dinh.push_back(v);
-    std::reverse(kq.dinh.begin(), kq.dinh.end());
-    kq.m = 0;
-    for (size_t i = 0; i + 1 < kq.dinh.size(); i++) kq.m += DoDai(kq.dinh[i], kq.dinh[i + 1]);   // độ dài thật, không tính phạt
+
+    vector<int> dinh;
+    for (int v = t; v != -1; v = truoc[v]) dinh.push_back(v);
+    reverse(dinh.begin(), dinh.end());
+
+    double dai = 0;                              // độ dài thật, không tính phạt
+    for (size_t i = 0; i + 1 < dinh.size(); i++) dai += doThi.DoDai(dinh[i], dinh[i + 1]);
+
+    kq.setDinh(dinh);
+    kq.setM(dai);
     return kq;
 }
 
-// Phần trăm (0..1) độ dài của đường a trùng với đường b
-double TiLeTrung(const Duong& a, const Duong& b) {
-    if (a.m <= 0) return 1;
-    std::set<std::pair<int, int>> canhCuaB;
-    for (size_t i = 0; i + 1 < b.dinh.size(); i++)
-        canhCuaB.insert({std::min(b.dinh[i], b.dinh[i + 1]), std::max(b.dinh[i], b.dinh[i + 1])});
+double Dijkstra::TiLeTrung(const Duong& a, const Duong& b) const {
+    if (a.getM() <= 0) return 1;
+    const vector<int>& pa = a.getDinh();
+    const vector<int>& pb = b.getDinh();
+
+    set<pair<int, int>> canhCuaB;
+    for (size_t i = 0; i + 1 < pb.size(); i++)
+        canhCuaB.insert({min(pb[i], pb[i + 1]), max(pb[i], pb[i + 1])});
+
     double trung = 0;
-    for (size_t i = 0; i + 1 < a.dinh.size(); i++) {
-        int u = a.dinh[i], v = a.dinh[i + 1];
-        if (canhCuaB.count({std::min(u, v), std::max(u, v)})) trung += DoDai(u, v);
+    for (size_t i = 0; i + 1 < pa.size(); i++) {
+        int u = pa[i], v = pa[i + 1];
+        if (canhCuaB.count({min(u, v), max(u, v)})) trung += doThi.DoDai(u, v);
     }
-    return trung / a.m;
+    return trung / a.getM();
 }
 
-// Tìm tối đa 3 đường KHÁC NHAU từ s đến t:
-// tìm đường ngắn nhất -> phạt các đoạn vừa đi (nhân 1,5 lần) -> tìm lại -> ...
-// Chỉ nhận đường mới nếu không quá dài (<= 1,5 lần đường ngắn nhất) và không quá giống đường đã có (<= 80% trùng).
+// Tìm đường ngắn nhất -> phạt các đoạn vừa đi (nhân 1,5) -> tìm lại -> ...
+// Chỉ nhận đường mới nếu dài <= 1,5 lần đường ngắn nhất và trùng <= 80% đường đã có.
 // Đây là cách gợi ý đường thay thế, không phải thuật toán k đường ngắn nhất chính xác.
-vector<Duong> CacDuong(int s, int t) {
+vector<Duong> Dijkstra::CacDuong(int s, int t) {
     vector<Duong> ds;
-    XoaPhat();
+    doThi.XoaPhat();
     for (int lan = 0; lan < 15 && ds.size() < 3; lan++) {
-        Duong p = Dijkstra(s, t);
-        if (p.dinh.empty()) break;
+        Duong p = TimDuong(s, t);
+        if (p.Rong()) break;
         bool nhan = true;
-        if (!ds.empty() && p.m > ds[0].m * 1.5) nhan = false;
+        if (!ds.empty() && p.getM() > ds[0].getM() * 1.5) nhan = false;
         for (const Duong& c : ds) if (TiLeTrung(p, c) > 0.8) nhan = false;
         if (nhan) ds.push_back(p);
-        for (size_t i = 0; i + 1 < p.dinh.size(); i++)
-            for (Canh& e : ke[p.dinh[i]])
-                if (e.den == p.dinh[i + 1]) e.phat *= 1.5;
+        const vector<int>& d = p.getDinh();
+        for (size_t i = 0; i + 1 < d.size(); i++) doThi.PhatCanh(d[i], d[i + 1], 1.5);
     }
-    XoaPhat();
-    std::sort(ds.begin(), ds.end(), [](const Duong& a, const Duong& b) { return a.m < b.m; });
+    doThi.XoaPhat();
+    sort(ds.begin(), ds.end(), [](const Duong& a, const Duong& b) { return a.getM() < b.getM(); });
     return ds;
 }

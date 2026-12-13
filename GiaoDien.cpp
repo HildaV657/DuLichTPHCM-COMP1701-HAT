@@ -1,28 +1,26 @@
 #include "GiaoDien.h"
 #include <cstdlib>
-#include <cmath>
 #include <string>
-#include <vector>
-#include "DoThi.h"
 #include "DuLieu.h"
-#include "LoTrinh.h"
+using namespace std;
 
-using std::wstring;
-using std::vector;
+GiaoDien::GiaoDien(const DoThi& doThi, LoTrinh& loTrinh)
+    : doThi(doThi), loTrinh(loTrinh), anhBanDo(NULL), oKetQua(NULL), fontGD(NULL), nenKetQua(NULL) {}
 
-HBITMAP anhBanDo;
-HWND oKetQua;
-HFONT fontGD;                                  // font Segoe UI cho nút và ô kết quả
-HBRUSH nenKetQua;                              // màu nền của ô kết quả
+GiaoDien::~GiaoDien() {
+    if (anhBanDo) DeleteObject(anhBanDo);
+    if (fontGD) DeleteObject(fontGD);
+    if (nenKetQua) DeleteObject(nenKetQua);
+}
 
 // Vẽ một đường đi thực tế (nhiều đoạn gấp khúc theo đúng hình dạng con đường)
 // Có viền tối mỏng bao quanh để đường nổi rõ trên ảnh bản đồ
-void VeDuongDi(HDC dc, const vector<int>& dinh, int doDay, COLORREF mau) {
+void GiaoDien::VeDuongDi(HDC dc, const vector<int>& dinh, int doDay, COLORREF mau) {
     if (dinh.size() < 2) return;
     vector<POINT> dsDiem;
     dsDiem.reserve(dinh.size());
     for (int u : dinh) {
-        POINT q = {(LONG)nx[u], (LONG)ny[u]};
+        POINT q = {(LONG)doThi.getX(u), (LONG)doThi.getY(u)};
         dsDiem.push_back(q);
     }
 
@@ -42,14 +40,14 @@ void VeDuongDi(HDC dc, const vector<int>& dinh, int doDay, COLORREF mau) {
 }
 
 // Vẽ địa điểm: Pin tròn màu viền trắng + biểu tượng màu trắng
-void VeDiaDiem(HDC dc, int i) {
-    int x = X[i], y = Y[i];
+void GiaoDien::VeDiaDiem(HDC dc, int i) {
+    int x = DIADIEM[i].getX(), y = DIADIEM[i].getY();
     COLORREF mauNen = RGB(0, 128, 128);            // Tòa nhà / Khác ('T')
-    if (LOAI[i] == 'N') mauNen = RGB(199, 21, 133); // Chùa / Nhà thờ ('N')
-    if (LOAI[i] == 'B') mauNen = RGB(106, 90, 205); // Bảo tàng / Nhà hát ('B')
-    if (LOAI[i] == 'C') mauNen = RGB(34, 139, 34);  // Công viên ('C')
-    if (chon[i])       mauNen = RGB(255, 140, 0);  // Được chọn
-    if (i == batDau)   mauNen = RGB(220, 20, 60);   // Điểm xuất phát
+    if (DIADIEM[i].getLoai() == 'N') mauNen = RGB(199, 21, 133); // Chùa / Nhà thờ ('N')
+    if (DIADIEM[i].getLoai() == 'B') mauNen = RGB(106, 90, 205); // Bảo tàng / Nhà hát ('B')
+    if (DIADIEM[i].getLoai() == 'C') mauNen = RGB(34, 139, 34);  // Công viên ('C')
+    if (loTrinh.daChon(i)) mauNen = RGB(255, 140, 0);  // Được chọn
+    if (i == loTrinh.getBatDau())   mauNen = RGB(220, 20, 60);   // Điểm xuất phát
 
     // Pin tròn màu + viền trắng (đã bỏ quầng đổ bóng vì tạo vòng xám đặc che bản đồ)
     HPEN hPenTrang = CreatePen(PS_SOLID, 2, RGB(255, 255, 255));
@@ -62,17 +60,17 @@ void VeDiaDiem(HDC dc, int i) {
     SelectObject(dc, GetStockObject(NULL_PEN));
     SelectObject(dc, GetStockObject(WHITE_BRUSH));
 
-    if (LOAI[i] == 'N') {                      // Nhà thờ: Thánh giá + khối nhà
+    if (DIADIEM[i].getLoai() == 'N') {                      // Nhà thờ: Thánh giá + khối nhà
         Rectangle(dc, x - 1, y - 11, x + 3, y - 2);
         Rectangle(dc, x - 4, y - 9, x + 6, y - 6);
         Rectangle(dc, x - 6, y - 2, x + 8, y + 9);
-    } else if (LOAI[i] == 'C') {               // Công viên: Cái cây
+    } else if (DIADIEM[i].getLoai() == 'C') {               // Công viên: Cái cây
         Ellipse(dc, x - 7, y - 10, x + 8, y + 3);
         Rectangle(dc, x - 2, y + 2, x + 3, y + 10);
     } else {                                   // Mái tam giác
         POINT tamGiacMai[3] = {{x - 9, y - 2}, {x, y - 10}, {x + 9, y - 2}};
         Polygon(dc, tamGiacMai, 3);
-        if (LOAI[i] == 'B') {                  // Bảo tàng: 3 cột trụ
+        if (DIADIEM[i].getLoai() == 'B') {                  // Bảo tàng: 3 cột trụ
             Rectangle(dc, x - 8, y - 1, x - 4, y + 9);
             Rectangle(dc, x - 2, y - 1, x + 2, y + 9);
             Rectangle(dc, x + 4, y - 1, x + 8, y + 9);
@@ -88,11 +86,11 @@ void VeDiaDiem(HDC dc, int i) {
 }
 
 // Vẽ nhãn tên địa điểm có khung nền tối bo góc
-void VeNhan(HDC dc, int i) {
-    if (chon[i] || i == batDau) {
-        int x = X[i], y = Y[i];
+void GiaoDien::VeNhan(HDC dc, int i) {
+    if (loTrinh.daChon(i) || i == loTrinh.getBatDau()) {
+        int x = DIADIEM[i].getX(), y = DIADIEM[i].getY();
         SIZE kichThuocText;
-        GetTextExtentPoint32W(dc, TEN[i], lstrlenW(TEN[i]), &kichThuocText);
+        GetTextExtentPoint32W(dc, DIADIEM[i].getTen(), lstrlenW(DIADIEM[i].getTen()), &kichThuocText);
         int rong = kichThuocText.cx + 12; 
         int cao = kichThuocText.cy + 6;
         int nhanX = x - rong / 2;
@@ -112,12 +110,12 @@ void VeNhan(HDC dc, int i) {
         DeleteObject(hPenNhan);
 
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, (i == batDau) ? RGB(255, 215, 0) : RGB(255, 255, 255));
-        TextOutW(dc, nhanX + 6, nhanY + 3, TEN[i], lstrlenW(TEN[i]));
+        SetTextColor(dc, (i == loTrinh.getBatDau()) ? RGB(255, 215, 0) : RGB(255, 255, 255));
+        TextOutW(dc, nhanX + 6, nhanY + 3, DIADIEM[i].getTen(), lstrlenW(DIADIEM[i].getTen()));
     }
 }
 
-void VeTatCa(HDC dc) {
+void GiaoDien::VeTatCa(HDC dc) {
     if (anhBanDo) {                            // dán ảnh bản đồ làm nền
         HDC dcBanDo = CreateCompatibleDC(dc);
         HGDIOBJ hOldBmp = SelectObject(dcBanDo, anhBanDo);
@@ -131,13 +129,13 @@ void VeTatCa(HDC dc) {
         DeleteObject(hBrushBg);
     }
 
-    SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
-
     int saveDC = SaveDC(dc);
+    SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
     IntersectClipRect(dc, 0, 0, 760, 700);     // không vẽ tràn sang bảng kết quả
+    const vector<Duong>& veDuong = loTrinh.getVeDuong();
     const COLORREF mauDuong[3] = {RGB(25, 100, 230), RGB(240, 130, 0), RGB(140, 60, 190)};
     if (veDuong.size() == 1) {
-        VeDuongDi(dc, veDuong[0].dinh, 6, mauDuong[0]);
+        VeDuongDi(dc, veDuong[0].getDinh(), 6, mauDuong[0]);
     } else if (!veDuong.empty()) {
         // Đường dài vẽ trước và dày hơn, đường ngắn vẽ sau và mỏng hơn
         // -> đoạn trùng nhau hiện thành các lớp màu chồng lên nhau
@@ -145,7 +143,7 @@ void VeTatCa(HDC dc) {
         int soDuong = (int)veDuong.size();
         if (soDuong > 3) soDuong = 3;          // tối đa 3 đường
         for (int k = soDuong - 1; k >= 0; k--) {
-            VeDuongDi(dc, veDuong[k].dinh, doDayDuong[k], mauDuong[k]);
+            VeDuongDi(dc, veDuong[k].getDinh(), doDayDuong[k], mauDuong[k]);
         }
     }
 
@@ -153,9 +151,11 @@ void VeTatCa(HDC dc) {
         HPEN hPenNoi = CreatePen(PS_SOLID, 2, RGB(60, 60, 60));
         HGDIOBJ hOldPen = SelectObject(dc, hPenNoi);
         for (int i = 0; i < N; i++) {
-            if (chon[i] || i == batDau) {
-                MoveToEx(dc, X[i], Y[i], NULL);
-                LineTo(dc, (int)nx[nutDiem[i]], (int)ny[nutDiem[i]]);
+            if (loTrinh.daChon(i) || i == loTrinh.getBatDau()) {
+                int u = doThi.getNutDiem(i);
+                if (u < 0) continue;
+                MoveToEx(dc, DIADIEM[i].getX(), DIADIEM[i].getY(), NULL);
+                LineTo(dc, (int)doThi.getX(u), (int)doThi.getY(u));
             }
         }
         SelectObject(dc, hOldPen);
@@ -167,107 +167,125 @@ void VeTatCa(HDC dc) {
     for (int i = 0; i < N; i++) VeNhan(dc, i);
 }
 
-// ================= 6. CỬA SỔ =================
-const wchar_t* HuongDan() {
-    if (!coDuong) return L"CHƯA CÓ DỮ LIỆU ĐƯỜNG PHỐ (duongpho.osm)\r\n\r\nChạy taobando.bat (cần mạng) để tải, rồi mở lại chương trình.";
+// ================= CỬA SỔ =================
+const wchar_t* GiaoDien::HuongDan() const {
+    if (!doThi.coDuong()) return L"CHƯA CÓ DỮ LIỆU ĐƯỜNG PHỐ (duongpho.osm)\r\n\r\nChạy taobando.bat (cần mạng) để tải, rồi mở lại chương trình.";
     return L"Chuột trái: chọn / bỏ chọn điểm\r\nChuột phải: điểm xuất phát\r\n\r\n"
            L"Chọn 1 điểm: so sánh các đường đi\r\nChọn nhiều điểm: lộ trình tham quan\r\nSau đó bấm TÌM ĐƯỜNG";
 }
 
-// Xử lý các sự kiện của cửa sổ
-LRESULT CALLBACK XuLy(HWND h, UINT suKien, WPARAM w, LPARAM l) {
-    if (suKien == WM_CREATE) {                 // tạo nút và ô kết quả
-        fontGD = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+void GiaoDien::TaoDieuKhien(HWND h) {
+    fontGD = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    nenKetQua = CreateSolidBrush(RGB(245, 248, 252));
 
-        nenKetQua = CreateSolidBrush(RGB(245, 248, 252));
+    HWND btnTimDuong = CreateWindowW(L"BUTTON", L"TÌM ĐƯỜNG", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 770, 10, 140, 35, h, (HMENU)1, NULL, NULL);
+    HWND btnXoa = CreateWindowW(L"BUTTON", L"XÓA", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 920, 10, 140, 35, h, (HMENU)2, NULL, NULL);
+    oKetQua = CreateWindowW(L"EDIT", HuongDan(), WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, 770, 55, 290, 635, h, NULL, NULL, NULL);
 
-        HWND btnTimDuong = CreateWindowW(L"BUTTON", L"TÌM ĐƯỜNG", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 770, 10, 140, 35, h, (HMENU)1, NULL, NULL);
-        HWND btnXoa = CreateWindowW(L"BUTTON", L"XÓA", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 920, 10, 140, 35, h, (HMENU)2, NULL, NULL);
-        oKetQua = CreateWindowW(L"EDIT", HuongDan(), WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY, 770, 55, 290, 635, h, NULL, NULL, NULL);
+    SendMessageW(btnTimDuong, WM_SETFONT, (WPARAM)fontGD, TRUE);
+    SendMessageW(btnXoa, WM_SETFONT, (WPARAM)fontGD, TRUE);
+    SendMessageW(oKetQua, WM_SETFONT, (WPARAM)fontGD, TRUE);
+}
 
-        SendMessageW(btnTimDuong, WM_SETFONT, (WPARAM)fontGD, TRUE);
-        SendMessageW(btnXoa, WM_SETFONT, (WPARAM)fontGD, TRUE);
-        SendMessageW(oKetQua, WM_SETFONT, (WPARAM)fontGD, TRUE);
+void GiaoDien::NhanNut(HWND h, int id) {
+    if (id == 1) {
+        wstring chuoiKetQua;
+        if (loTrinh.TimDuong(chuoiKetQua)) SetWindowTextW(oKetQua, chuoiKetQua.c_str());
+        else MessageBoxW(h, chuoiKetQua.c_str(), L"Thông báo", MB_OK);
+    } else if (id == 2) {
+        loTrinh.XoaChon();
+        SetWindowTextW(oKetQua, HuongDan());
+    } else {
+        return;
     }
-    if (suKien == WM_COMMAND) {                // bấm nút
-        if (LOWORD(w) == 1) {
-            wstring chuoiKetQua;
-            if (TimDuong(chuoiKetQua)) SetWindowTextW(oKetQua, chuoiKetQua.c_str());
-            else MessageBoxW(h, chuoiKetQua.c_str(), L"Thông báo", MB_OK);
+    InvalidateRect(h, NULL, FALSE);
+}
+
+void GiaoDien::NhanChuot(HWND h, UINT suKien, int mx, int my) {
+    for (int i = N - 1; i >= 0; i--)       // duyệt ngược: pin vẽ sau nằm trên nên được ưu tiên
+        if (abs(mx - DIADIEM[i].getX()) <= 14 && abs(my - DIADIEM[i].getY()) <= 14) {
+            if (suKien == WM_LBUTTONDOWN) loTrinh.DoiChon(i);
+            else loTrinh.setBatDau(i);
+            SetWindowTextW(oKetQua, HuongDan());   // kết quả cũ không còn đúng
+            InvalidateRect(h, NULL, FALSE);
+            break;
         }
-        if (LOWORD(w) == 2) {
-            for (int i = 0; i < N; i++) chon[i] = false;
-            veDuong.clear();
-            SetWindowTextW(oKetQua, HuongDan());
-        }
-        InvalidateRect(h, NULL, FALSE);        // yêu cầu vẽ lại
-    }
-    if (suKien == WM_LBUTTONDOWN || suKien == WM_RBUTTONDOWN) {   // bấm chuột
-        int mx = (short)LOWORD(l), my = (short)HIWORD(l);          // ép kiểu short để tọa độ âm vẫn đúng
-        for (int i = N - 1; i >= 0; i--)       // duyệt ngược: pin vẽ sau nằm trên nên được ưu tiên
-            if (abs(mx - X[i]) <= 14 && abs(my - Y[i]) <= 14) {
-                if (suKien == WM_LBUTTONDOWN) chon[i] = !chon[i];
-                else batDau = i;
-                veDuong.clear();
-                InvalidateRect(h, NULL, FALSE);
-                break;                         // chỉ xử lý 1 điểm cho mỗi lần bấm
-            }
-    }
-    if (suKien == WM_DRAWITEM) {               // vẽ nút: TÌM ĐƯỜNG màu xanh dương, XÓA màu đỏ
-        LPDRAWITEMSTRUCT ds = (LPDRAWITEMSTRUCT)l;
-        bool dangNhan = (ds->itemState & ODS_SELECTED) != 0;
-        COLORREF mauNut;
-        if (ds->CtlID == 1) mauNut = dangNhan ? RGB(21, 101, 192) : RGB(30, 136, 229);   // xanh dương
-        else                mauNut = dangNhan ? RGB(183, 28, 28) : RGB(229, 57, 53);     // đỏ
+}
 
-        FillRect(ds->hDC, &ds->rcItem, (HBRUSH)(COLOR_BTNFACE + 1));   // nền quanh góc bo tròn
-        HBRUSH hBrushNut = CreateSolidBrush(mauNut);
-        HPEN hPenNut = CreatePen(PS_SOLID, 1, mauNut);
-        HGDIOBJ hOldBr = SelectObject(ds->hDC, hBrushNut);
-        HGDIOBJ hOldPen = SelectObject(ds->hDC, hPenNut);
-        RoundRect(ds->hDC, ds->rcItem.left, ds->rcItem.top, ds->rcItem.right, ds->rcItem.bottom, 8, 8);
-        SelectObject(ds->hDC, hOldBr);
-        SelectObject(ds->hDC, hOldPen);
-        DeleteObject(hBrushNut);
-        DeleteObject(hPenNut);
+// Nút TÌM ĐƯỜNG màu xanh dương, XÓA màu đỏ
+void GiaoDien::VeNut(LPDRAWITEMSTRUCT ds) {
+    bool dangNhan = (ds->itemState & ODS_SELECTED) != 0;
+    COLORREF mauNut;
+    if (ds->CtlID == 1) mauNut = dangNhan ? RGB(21, 101, 192) : RGB(30, 136, 229);
+    else                mauNut = dangNhan ? RGB(183, 28, 28) : RGB(229, 57, 53);
 
-        wchar_t chu[64];
-        GetWindowTextW(ds->hwndItem, chu, 64);
-        HGDIOBJ hOldFont = SelectObject(ds->hDC, fontGD);
-        SetBkMode(ds->hDC, TRANSPARENT);
-        SetTextColor(ds->hDC, RGB(255, 255, 255));
-        RECT rChu = ds->rcItem;
-        if (dangNhan) OffsetRect(&rChu, 1, 1);                         // hiệu ứng lún khi nhấn
-        DrawTextW(ds->hDC, chu, -1, &rChu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        SelectObject(ds->hDC, hOldFont);
-        return TRUE;
-    }
-    if (suKien == WM_CTLCOLORSTATIC && (HWND)l == oKetQua) {           // ô kết quả: nền sáng, chữ xanh đen
-        SetTextColor((HDC)w, RGB(33, 43, 54));
-        SetBkColor((HDC)w, RGB(245, 248, 252));
-        return (LRESULT)nenKetQua;
-    }
-    if (suKien == WM_PAINT) {
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(h, &ps);
-        // Vẽ vào bộ nhớ tạm (Double Buffering) rồi chép 1 lần ra màn hình để không bị nháy bản đồ
-        HDC memDC = CreateCompatibleDC(dc);
-        HBITMAP memBmp = CreateCompatibleBitmap(dc, 760, 700);
-        HGDIOBJ hOldBmp = SelectObject(memDC, memBmp);
+    FillRect(ds->hDC, &ds->rcItem, (HBRUSH)(COLOR_BTNFACE + 1));
+    HBRUSH hBrushNut = CreateSolidBrush(mauNut);
+    HPEN hPenNut = CreatePen(PS_SOLID, 1, mauNut);
+    HGDIOBJ hOldBr = SelectObject(ds->hDC, hBrushNut);
+    HGDIOBJ hOldPen = SelectObject(ds->hDC, hPenNut);
+    RoundRect(ds->hDC, ds->rcItem.left, ds->rcItem.top, ds->rcItem.right, ds->rcItem.bottom, 8, 8);
+    SelectObject(ds->hDC, hOldBr);
+    SelectObject(ds->hDC, hOldPen);
+    DeleteObject(hBrushNut);
+    DeleteObject(hPenNut);
 
-        VeTatCa(memDC);
+    wchar_t chu[64];
+    GetWindowTextW(ds->hwndItem, chu, 64);
+    HGDIOBJ hOldFont = SelectObject(ds->hDC, fontGD);
+    SetBkMode(ds->hDC, TRANSPARENT);
+    SetTextColor(ds->hDC, RGB(255, 255, 255));
+    RECT rChu = ds->rcItem;
+    if (dangNhan) OffsetRect(&rChu, 1, 1);
+    DrawTextW(ds->hDC, chu, -1, &rChu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(ds->hDC, hOldFont);
+}
 
-        BitBlt(dc, 0, 0, 760, 700, memDC, 0, 0, SRCCOPY);
-        SelectObject(memDC, hOldBmp);
-        DeleteObject(memBmp);
-        DeleteDC(memDC);
+// Vẽ vào bộ nhớ tạm rồi chép 1 lần ra màn hình để không bị nháy
+void GiaoDien::VeCuaSo(HWND h) {
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    HDC memDC = CreateCompatibleDC(dc);
+    HBITMAP memBmp = CreateCompatibleBitmap(dc, 760, 700);
+    HGDIOBJ hOldBmp = SelectObject(memDC, memBmp);
 
-        EndPaint(h, &ps);
+    VeTatCa(memDC);
+
+    BitBlt(dc, 0, 0, 760, 700, memDC, 0, 0, SRCCOPY);
+    SelectObject(memDC, hOldBmp);
+    DeleteObject(memBmp);
+    DeleteDC(memDC);
+    EndPaint(h, &ps);
+}
+
+LRESULT GiaoDien::XuLy(HWND h, UINT suKien, WPARAM w, LPARAM l) {
+    switch (suKien) {
+    case WM_CREATE:
+        TaoDieuKhien(h);
         return 0;
-    }
-    if (suKien == WM_ERASEBKGND) {             // chỉ xóa nền phần ngoài bản đồ (bản đồ đã tự tô đầy)
+    case WM_COMMAND:
+        NhanNut(h, LOWORD(w));
+        return 0;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        NhanChuot(h, suKien, (short)LOWORD(l), (short)HIWORD(l));
+        return 0;
+    case WM_DRAWITEM:
+        VeNut((LPDRAWITEMSTRUCT)l);
+        return TRUE;
+    case WM_CTLCOLORSTATIC:
+        if ((HWND)l == oKetQua) {
+            SetTextColor((HDC)w, RGB(33, 43, 54));
+            SetBkColor((HDC)w, RGB(245, 248, 252));
+            return (LRESULT)nenKetQua;
+        }
+        break;
+    case WM_PAINT:
+        VeCuaSo(h);
+        return 0;
+    case WM_ERASEBKGND: {                  // chỉ xóa nền phần ngoài bản đồ
         RECT rectClient;
         GetClientRect(h, &rectClient);
         RECT rectPhai = {760, 0, rectClient.right, rectClient.bottom};
@@ -276,19 +294,28 @@ LRESULT CALLBACK XuLy(HWND h, UINT suKien, WPARAM w, LPARAM l) {
         FillRect((HDC)w, &rectDuoi, (HBRUSH)(COLOR_BTNFACE + 1));
         return 1;
     }
-    if (suKien == WM_DESTROY) {
-        if (fontGD) DeleteObject(fontGD);
-        if (nenKetQua) DeleteObject(nenKetQua);
+    case WM_DESTROY:
         PostQuitMessage(0);
+        return 0;
     }
     return DefWindowProcW(h, suKien, w, l);
 }
 
-int ChayGiaoDien(HINSTANCE hi, int hien) {
+LRESULT CALLBACK GiaoDien::ThuTucCuaSo(HWND h, UINT suKien, WPARAM w, LPARAM l) {
+    if (suKien == WM_NCCREATE) {           // lưu con trỏ đối tượng vào cửa sổ
+        CREATESTRUCTW* cs = (CREATESTRUCTW*)l;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+    }
+    GiaoDien* gd = (GiaoDien*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (gd) return gd->XuLy(h, suKien, w, l);
+    return DefWindowProcW(h, suKien, w, l);
+}
+
+int GiaoDien::Chay(HINSTANCE hi, int hien) {
     anhBanDo = (HBITMAP)LoadImageW(NULL, L"bando.bmp", IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE);
 
     WNDCLASSW lopCuaSo = {};                   // 1. đăng ký loại cửa sổ
-    lopCuaSo.lpfnWndProc = XuLy;
+    lopCuaSo.lpfnWndProc = ThuTucCuaSo;
     lopCuaSo.hInstance = hi;
     lopCuaSo.hCursor = LoadCursor(NULL, IDC_ARROW);
     lopCuaSo.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
@@ -296,7 +323,8 @@ int ChayGiaoDien(HINSTANCE hi, int hien) {
     RegisterClassW(&lopCuaSo);
 
     HWND hwndCuaSo = CreateWindowW(L"DuLich", L"Tham quan du lịch TP.HCM - đường đi thực tế",   // 2. tạo cửa sổ
-                    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 50, 20, 1086, 740, NULL, NULL, hi, NULL);
+                    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 50, 20, 1086, 740, NULL, NULL, hi, this);
+    if (!hwndCuaSo) return 1;
     ShowWindow(hwndCuaSo, hien);
 
     MSG thongDiep;                             // 3. vòng lặp nhận sự kiện
